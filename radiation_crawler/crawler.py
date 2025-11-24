@@ -5,6 +5,9 @@ import json
 import os
 from datetime import datetime
 
+import sys
+sys.stdout.reconfigure(encoding='utf-8')
+
 class RadiationCrawler:
     def __init__(self, url):
         self.url = url
@@ -34,51 +37,44 @@ class RadiationCrawler:
         # 데이터 파싱 (List Item 구조)
         list_items = soup.find_all('li')
         
-        target_locations = [
-            "기상탑", "골프장북쪽", "본관동 동쪽", "기숙사 (정문앞)", 
-            "하나로 서쪽", "제6연구동", "구즉도서관", "구룡지", "정문앞 지표수",
-            "연산주말농장" # Reference
-        ]
-        
         extracted_data = []
         
         for item in list_items:
             text_content = item.get_text(separator='|', strip=True)
+            # print(f"DEBUG RAW: {text_content}") 
             parts = [p.strip() for p in text_content.split('|') if p.strip()]
             
+            if len(parts) < 2:
+                continue
+
             found_location = None
-            for loc in target_locations:
-                if loc in text_content:
-                    found_location = loc
-                    break
+            value = None
             
-            if found_location:
+            for i, part in enumerate(parts):
                 try:
-                    # 첫 번째 실수(float) 값을 방사선량으로 추출
-                    value = None
-                    for part in parts:
-                        try:
-                            val = float(part)
-                            value = val
-                            break
-                        except ValueError:
-                            continue
+                    clean_part = part.replace(',', '').replace(' ', '')
+                    val = float(clean_part)
                     
-                    if value is not None:
-                        record = {
-                            "location": found_location,
-                            "value": value,
-                            "timestamp": datetime.now().isoformat()
-                        }
-                        
-                        # 중복 제거
-                        if not any(d['location'] == found_location for d in extracted_data):
-                            extracted_data.append(record)
-                            
-                except Exception as e:
-                    print(f"Error parsing item for {found_location}: {e}")
+                    if i > 0:
+                        value = val
+                        found_location = parts[i-1]
+                        break
+                except ValueError:
                     continue
-                        
+            
+            if found_location and value is not None:
+                if "지점명" in found_location or "측정값" in found_location:
+                    continue
+
+                record = {
+                    "location": found_location,
+                    "value": value,
+                    "timestamp": datetime.now().isoformat()
+                }
+                
+                if not any(d['location'] == found_location for d in extracted_data):
+                    extracted_data.append(record)
+        
         self.data = extracted_data
         return extracted_data
 
